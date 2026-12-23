@@ -1,0 +1,606 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net: Default deny all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Global Hardened Primitives ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string
+        && id.size() >= 1
+        && id.size() <= 128
+        && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidTimeHHMM(val) {
+      return val is string
+        && val.size() == 5
+        && val.matches('^([01][0-9]|2[0-3]):[0-5][0-9]$');
+    }
+
+    function isValidDateStr(val) {
+      return val is string
+        && val.size() == 10
+        && val.matches('^\\d{4}-\\d{2}-\\d{2}$');
+    }
+
+    function isValidLocation(val) {
+      return val is string && val in ['office', 'remote', 'field'];
+    }
+
+    function isValidStatus(val) {
+      return val is string && val in ['active', 'on_break', 'completed'];
+    }
+
+    // --- Validation Blueprints ---
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll([
+          'uid',
+          'displayName',
+          'email',
+          'workStart',
+          'workEnd',
+          'dailyGoalMinutes',
+          'graceMinutes',
+          'defaultLocation',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid',
+          'displayName',
+          'email',
+          'photoUrl',
+          'workStart',
+          'workEnd',
+          'dailyGoalMinutes',
+          'graceMinutes',
+          'defaultLocation',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.uid is string
+        && isValidId(data.uid)
+        && data.uid == userId
+        && data.uid == request.auth.uid
+        && data.displayName is string
+        && data.displayName.size() >= 1
+        && data.displayName.size() <= 120
+        && data.email is string
+        && data.email.size() >= 3
+        && data.email.size() <= 160
+        && (!('photoUrl' in data) || (data.photoUrl is string && data.photoUrl.size() <= 500))
+        && isValidTimeHHMM(data.workStart)
+        && isValidTimeHHMM(data.workEnd)
+        && data.dailyGoalMinutes is number
+        && data.dailyGoalMinutes >= 60
+        && data.dailyGoalMinutes <= 960
+        && data.graceMinutes is number
+        && data.graceMinutes >= 0
+        && data.graceMinutes <= 120
+        && isValidLocation(data.defaultLocation)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAttendanceRecord(data) {
+      return data.keys().hasAll([
+          'ownerId',
+          'date',
+          'checkInMs',
+          'checkOutMs',
+          'status',
+          'location',
+          'breakStartMs',
+          'totalBreakMs',
+          'breakCount',
+          'note',
+          'isLate',
+          'lateMinutes',
+          'isManual',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId',
+          'date',
+          'checkInMs',
+          'checkOutMs',
+          'status',
+          'location',
+          'breakStartMs',
+          'totalBreakMs',
+          'breakCount',
+          'note',
+          'isLate',
+          'lateMinutes',
+          'isManual',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.ownerId is string
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && isValidDateStr(data.date)
+        && data.checkInMs is number
+        && data.checkInMs > 1577836800000
+        && data.checkInMs < 4102444800000
+        && (data.checkOutMs == null || (
+          data.checkOutMs is number
+          && data.checkOutMs >= data.checkInMs
+          && data.checkOutMs < 4102444800000
+        ))
+        && isValidStatus(data.status)
+        && isValidLocation(data.location)
+        && (data.breakStartMs == null || (
+          data.breakStartMs is number
+          && data.breakStartMs >= data.checkInMs
+          && data.breakStartMs < 4102444800000
+        ))
+        && data.totalBreakMs is number
+        && data.totalBreakMs >= 0
+        && data.totalBreakMs <= 86400000
+        && data.breakCount is number
+        && data.breakCount >= 0
+        && data.breakCount <= 50
+        && data.note is string
+        && data.note.size() <= 500
+        && data.isLate is bool
+        && data.lateMinutes is number
+        && data.lateMinutes >= 0
+        && data.lateMinutes <= 720
+        && data.isManual is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && (
+          (data.status == 'active' && data.checkOutMs == null && data.breakStartMs == null)
+          || (data.status == 'on_break' && data.checkOutMs == null && data.breakStartMs is number)
+          || (data.status == 'completed' && data.checkOutMs is number && data.breakStartMs == null)
+        );
+    }
+
+    function isValidEmployee(data) {
+      return data.keys().hasAll([
+          'ownerId',
+          'fullName',
+          'position',
+          'department',
+          'phone',
+          'workStart',
+          'workEnd',
+          'graceMinutes',
+          'isActive',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId',
+          'fullName',
+          'position',
+          'department',
+          'phone',
+          'workStart',
+          'workEnd',
+          'graceMinutes',
+          'isActive',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.ownerId is string
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.fullName is string
+        && data.fullName.size() >= 1
+        && data.fullName.size() <= 120
+        && data.position is string
+        && data.position.size() >= 1
+        && data.position.size() <= 100
+        && data.department is string
+        && data.department.size() <= 80
+        && data.phone is string
+        && data.phone.size() <= 40
+        && isValidTimeHHMM(data.workStart)
+        && isValidTimeHHMM(data.workEnd)
+        && data.graceMinutes is number
+        && data.graceMinutes >= 0
+        && data.graceMinutes <= 120
+        && data.isActive is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidEmployeeLog(data) {
+      return data.keys().hasAll([
+          'ownerId',
+          'employeeId',
+          'date',
+          'checkInMs',
+          'checkOutMs',
+          'status',
+          'location',
+          'breakStartMs',
+          'totalBreakMs',
+          'breakCount',
+          'note',
+          'isLate',
+          'lateMinutes',
+          'isManual',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId',
+          'employeeId',
+          'date',
+          'checkInMs',
+          'checkOutMs',
+          'status',
+          'location',
+          'breakStartMs',
+          'totalBreakMs',
+          'breakCount',
+          'note',
+          'isLate',
+          'lateMinutes',
+          'isManual',
+          'locationGranted',
+          'latitude',
+          'longitude',
+          'locationAccuracy',
+          'locationDeniedReason',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.ownerId is string
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.employeeId is string
+        && isValidId(data.employeeId)
+        && isValidDateStr(data.date)
+        && data.checkInMs is number
+        && data.checkInMs > 1577836800000
+        && data.checkInMs < 4102444800000
+        && (data.checkOutMs == null || (
+          data.checkOutMs is number
+          && data.checkOutMs >= data.checkInMs
+          && data.checkOutMs < 4102444800000
+        ))
+        && isValidStatus(data.status)
+        && isValidLocation(data.location)
+        && (data.breakStartMs == null || (
+          data.breakStartMs is number
+          && data.breakStartMs >= data.checkInMs
+          && data.breakStartMs < 4102444800000
+        ))
+        && data.totalBreakMs is number
+        && data.totalBreakMs >= 0
+        && data.totalBreakMs <= 86400000
+        && data.breakCount is number
+        && data.breakCount >= 0
+        && data.breakCount <= 50
+        && data.note is string
+        && data.note.size() <= 500
+        && data.isLate is bool
+        && data.lateMinutes is number
+        && data.lateMinutes >= 0
+        && data.lateMinutes <= 720
+        && data.isManual is bool
+        && (!('locationGranted' in data) || data.locationGranted is bool)
+        && (!('latitude' in data) || data.latitude == null || (
+          data.latitude is number && data.latitude >= -90 && data.latitude <= 90
+        ))
+        && (!('longitude' in data) || data.longitude == null || (
+          data.longitude is number && data.longitude >= -180 && data.longitude <= 180
+        ))
+        && (!('locationAccuracy' in data) || data.locationAccuracy == null || (
+          data.locationAccuracy is number && data.locationAccuracy >= 0 && data.locationAccuracy <= 100000
+        ))
+        && (!('locationDeniedReason' in data) || (
+          data.locationDeniedReason is string && data.locationDeniedReason.size() <= 300
+        ))
+        && (
+          !('locationGranted' in data)
+          || (
+            data.locationGranted == true
+            && ('latitude' in data) && data.latitude is number
+            && ('longitude' in data) && data.longitude is number
+          )
+          || (
+            data.locationGranted == false
+            && ('locationDeniedReason' in data)
+            && data.locationDeniedReason is string
+            && data.locationDeniedReason.size() >= 1
+            && data.locationDeniedReason.size() <= 300
+          )
+        )
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && (
+          (data.status == 'active' && data.checkOutMs == null && data.breakStartMs == null)
+          || (data.status == 'on_break' && data.checkOutMs == null && data.breakStartMs is number)
+          || (data.status == 'completed' && data.checkOutMs is number && data.breakStartMs == null)
+        );
+    }
+
+    // --- User Profiles (Strict PII Isolation: Owner-only, no list) ---
+    match /users/{userId} {
+      allow get: if isVerifiedUser()
+        && isValidId(userId)
+        && userId == request.auth.uid;
+
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && userId == request.auth.uid
+        && isValidUserProfile(incoming(), userId)
+        && incoming().email == request.auth.token.email
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && userId == request.auth.uid
+        && existing().uid == request.auth.uid
+        && incoming().uid == existing().uid
+        && incoming().email == existing().email
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'workStart',
+            'workEnd',
+            'dailyGoalMinutes',
+            'graceMinutes',
+            'defaultLocation',
+            'updatedAt'
+          ])
+          || incoming().diff(existing()).affectedKeys().hasOnly([
+            'displayName',
+            'photoUrl',
+            'updatedAt'
+          ])
+        );
+    }
+
+    // --- Personal Attendance Records ---
+    match /attendance/{recordId} {
+      allow get: if isVerifiedUser()
+        && isValidId(recordId)
+        && existing().ownerId == request.auth.uid;
+
+      allow list: if isVerifiedUser()
+        && resource.data.ownerId == request.auth.uid;
+
+      allow create: if isVerifiedUser()
+        && isValidId(recordId)
+        && isValidAttendanceRecord(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(recordId)
+        && isValidAttendanceRecord(incoming())
+        && existing().ownerId == request.auth.uid
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (
+            existing().status == 'active'
+            && incoming().status == 'on_break'
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'status',
+              'breakStartMs',
+              'updatedAt'
+            ])
+          )
+          || (
+            existing().status == 'on_break'
+            && incoming().status == 'active'
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'status',
+              'breakStartMs',
+              'totalBreakMs',
+              'breakCount',
+              'updatedAt'
+            ])
+          )
+          || (
+            existing().status in ['active', 'on_break']
+            && incoming().status == 'completed'
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'status',
+              'checkOutMs',
+              'breakStartMs',
+              'totalBreakMs',
+              'breakCount',
+              'note',
+              'updatedAt'
+            ])
+          )
+          || incoming().diff(existing()).affectedKeys().hasOnly([
+            'note',
+            'location',
+            'updatedAt'
+          ])
+          || (
+            (existing().status != 'completed' || incoming().status == 'completed')
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'date',
+              'checkInMs',
+              'checkOutMs',
+              'status',
+              'location',
+              'breakStartMs',
+              'totalBreakMs',
+              'breakCount',
+              'note',
+              'isLate',
+              'lateMinutes',
+              'isManual',
+              'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if isVerifiedUser()
+        && isValidId(recordId)
+        && existing().ownerId == request.auth.uid;
+    }
+
+    // --- Managed Employees (PII isolated to owner/manager) ---
+    match /employees/{employeeId} {
+      allow get: if isVerifiedUser()
+        && isValidId(employeeId)
+        && existing().ownerId == request.auth.uid;
+
+      allow list: if isVerifiedUser()
+        && resource.data.ownerId == request.auth.uid;
+
+      allow create: if isVerifiedUser()
+        && isValidId(employeeId)
+        && isValidEmployee(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(employeeId)
+        && isValidEmployee(incoming())
+        && existing().ownerId == request.auth.uid
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action: Update employee details
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'fullName',
+            'position',
+            'department',
+            'phone',
+            'workStart',
+            'workEnd',
+            'graceMinutes',
+            'isActive',
+            'updatedAt'
+          ])
+          // Action: Toggle active state
+          || incoming().diff(existing()).affectedKeys().hasOnly([
+            'isActive',
+            'updatedAt'
+          ])
+        );
+
+      allow delete: if isVerifiedUser()
+        && isValidId(employeeId)
+        && existing().ownerId == request.auth.uid;
+    }
+
+    // --- Managed Employee Attendance Logs ---
+    match /employeeLogs/{logId} {
+      allow get: if isVerifiedUser()
+        && isValidId(logId)
+        && existing().ownerId == request.auth.uid;
+
+      allow list: if isVerifiedUser()
+        && resource.data.ownerId == request.auth.uid;
+
+      allow create: if isVerifiedUser()
+        && isValidId(logId)
+        && isValidEmployeeLog(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/employees/$(incoming().employeeId))
+        && get(/databases/$(database)/documents/employees/$(incoming().employeeId)).data.ownerId == request.auth.uid;
+
+      allow update: if isVerifiedUser()
+        && isValidId(logId)
+        && isValidEmployeeLog(incoming())
+        && existing().ownerId == request.auth.uid
+        && incoming().ownerId == existing().ownerId
+        && incoming().employeeId == existing().employeeId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action: Start break
+          (
+            existing().status == 'active'
+            && incoming().status == 'on_break'
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'status',
+              'breakStartMs',
+              'updatedAt'
+            ])
+          )
+          // Action: End break
+          || (
+            existing().status == 'on_break'
+            && incoming().status == 'active'
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'status',
+              'breakStartMs',
+              'totalBreakMs',
+              'breakCount',
+              'updatedAt'
+            ])
+          )
+          // Action: Check out employee
+          || (
+            existing().status in ['active', 'on_break']
+            && incoming().status == 'completed'
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'status',
+              'checkOutMs',
+              'breakStartMs',
+              'totalBreakMs',
+              'breakCount',
+              'note',
+              'updatedAt'
+            ])
+          )
+          // Action: Manual edit by manager (prevents reopening completed shift)
+          || (
+            (existing().status != 'completed' || incoming().status == 'completed')
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'date',
+              'checkInMs',
+              'checkOutMs',
+              'status',
+              'location',
+              'breakStartMs',
+              'totalBreakMs',
+              'breakCount',
+              'note',
+              'isLate',
+              'lateMinutes',
+              'isManual',
+              'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if isVerifiedUser()
+        && isValidId(logId)
+        && existing().ownerId == request.auth.uid;
+    }
+  }
+}

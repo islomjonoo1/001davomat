@@ -1,0 +1,6 @@
+{
+  "name": "Davomat — Ishga keldi-ketdi",
+  "description": "Apple dizayn uslubidagi qulay ishga keldi-ketdi, tanaffus va ish vaqti hisobini yuritish ilovasi.",
+  "requestFramePermissions": ["geolocation"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

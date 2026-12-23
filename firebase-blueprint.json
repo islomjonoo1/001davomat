@@ -1,0 +1,410 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private employee profile and work schedule preferences stored per authenticated user.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID matching the document ID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "description": "User display name from Google profile.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "email": {
+          "type": "string",
+          "description": "Verified email address of the user (PII).",
+          "minLength": 3,
+          "maxLength": 160
+        },
+        "photoUrl": {
+          "type": "string",
+          "description": "Optional avatar URL.",
+          "maxLength": 500
+        },
+        "workStart": {
+          "type": "string",
+          "description": "Expected work start time in HH:MM format.",
+          "minLength": 5,
+          "maxLength": 5,
+          "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+        },
+        "workEnd": {
+          "type": "string",
+          "description": "Expected work end time in HH:MM format.",
+          "minLength": 5,
+          "maxLength": 5,
+          "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+        },
+        "dailyGoalMinutes": {
+          "type": "number",
+          "description": "Daily target working minutes (60 to 960)."
+        },
+        "graceMinutes": {
+          "type": "number",
+          "description": "Grace period before marking check-in as late (0 to 120 minutes)."
+        },
+        "defaultLocation": {
+          "type": "string",
+          "description": "Default work location.",
+          "enum": ["office", "remote", "field"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when profile was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when profile was last updated."
+        }
+      },
+      "required": [
+        "uid",
+        "displayName",
+        "email",
+        "workStart",
+        "workEnd",
+        "dailyGoalMinutes",
+        "graceMinutes",
+        "defaultLocation",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AttendanceRecord": {
+      "title": "AttendanceRecord",
+      "description": "A single work shift check-in and check-out record owned by an authenticated user.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the record owner.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "date": {
+          "type": "string",
+          "description": "Local calendar date of the shift in YYYY-MM-DD format.",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "checkInMs": {
+          "type": "number",
+          "description": "Epoch millisecond timestamp of check-in."
+        },
+        "checkOutMs": {
+          "type": "number",
+          "description": "Epoch millisecond timestamp of check-out, or null while shift is active."
+        },
+        "status": {
+          "type": "string",
+          "description": "Current shift state.",
+          "enum": ["active", "on_break", "completed"]
+        },
+        "location": {
+          "type": "string",
+          "description": "Work location for this shift.",
+          "enum": ["office", "remote", "field"]
+        },
+        "breakStartMs": {
+          "type": "number",
+          "description": "Epoch ms when the current break started, or null when not on break."
+        },
+        "totalBreakMs": {
+          "type": "number",
+          "description": "Total accumulated break duration in milliseconds (0 to 86400000)."
+        },
+        "breakCount": {
+          "type": "number",
+          "description": "Total number of breaks taken in this shift (0 to 50)."
+        },
+        "note": {
+          "type": "string",
+          "description": "Optional note about the shift.",
+          "maxLength": 500
+        },
+        "isLate": {
+          "type": "boolean",
+          "description": "Whether check-in was past workStart + graceMinutes."
+        },
+        "lateMinutes": {
+          "type": "number",
+          "description": "Minutes past workStart (0 to 720)."
+        },
+        "isManual": {
+          "type": "boolean",
+          "description": "Whether the record was entered or adjusted manually."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when record was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when record was last updated."
+        }
+      },
+      "required": [
+        "ownerId",
+        "date",
+        "checkInMs",
+        "checkOutMs",
+        "status",
+        "location",
+        "breakStartMs",
+        "totalBreakMs",
+        "breakCount",
+        "note",
+        "isLate",
+        "lateMinutes",
+        "isManual",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Employee": {
+      "title": "Employee",
+      "description": "An employee managed by an authenticated owner for tracking team check-in and check-out times.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the manager owning this employee record.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "fullName": {
+          "type": "string",
+          "description": "Full name of the employee.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "position": {
+          "type": "string",
+          "description": "Job title or role of the employee.",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "department": {
+          "type": "string",
+          "description": "Optional department name.",
+          "maxLength": 80
+        },
+        "phone": {
+          "type": "string",
+          "description": "Optional contact phone number (PII).",
+          "maxLength": 40
+        },
+        "workStart": {
+          "type": "string",
+          "description": "Expected work start time in HH:MM format.",
+          "minLength": 5,
+          "maxLength": 5,
+          "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+        },
+        "workEnd": {
+          "type": "string",
+          "description": "Expected work end time in HH:MM format.",
+          "minLength": 5,
+          "maxLength": 5,
+          "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+        },
+        "graceMinutes": {
+          "type": "number",
+          "description": "Allowed grace period before marking late (0 to 120 minutes)."
+        },
+        "isActive": {
+          "type": "boolean",
+          "description": "Whether the employee is currently active."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when employee was added."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when employee was last updated."
+        }
+      },
+      "required": [
+        "ownerId",
+        "fullName",
+        "position",
+        "department",
+        "phone",
+        "workStart",
+        "workEnd",
+        "graceMinutes",
+        "isActive",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "EmployeeLog": {
+      "title": "EmployeeLog",
+      "description": "A single check-in and check-out record for a managed employee.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the manager owning this log.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "employeeId": {
+          "type": "string",
+          "description": "Reference ID of the employee document.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "date": {
+          "type": "string",
+          "description": "Local calendar date of the shift in YYYY-MM-DD format.",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "checkInMs": {
+          "type": "number",
+          "description": "Epoch millisecond timestamp of check-in."
+        },
+        "checkOutMs": {
+          "type": "number",
+          "description": "Epoch millisecond timestamp of check-out, or null while active."
+        },
+        "status": {
+          "type": "string",
+          "description": "Current shift state.",
+          "enum": ["active", "on_break", "completed"]
+        },
+        "location": {
+          "type": "string",
+          "description": "Work location for this shift.",
+          "enum": ["office", "remote", "field"]
+        },
+        "breakStartMs": {
+          "type": "number",
+          "description": "Epoch ms when the current break started, or null when not on break."
+        },
+        "totalBreakMs": {
+          "type": "number",
+          "description": "Total accumulated break duration in milliseconds (0 to 86400000)."
+        },
+        "breakCount": {
+          "type": "number",
+          "description": "Total number of breaks taken in this shift (0 to 50)."
+        },
+        "note": {
+          "type": "string",
+          "description": "Optional note about the shift.",
+          "maxLength": 500
+        },
+        "isLate": {
+          "type": "boolean",
+          "description": "Whether check-in was past workStart + graceMinutes."
+        },
+        "lateMinutes": {
+          "type": "number",
+          "description": "Minutes past workStart (0 to 720)."
+        },
+        "isManual": {
+          "type": "boolean",
+          "description": "Whether the record was entered or adjusted manually."
+        },
+        "locationGranted": {
+          "type": "boolean",
+          "description": "Optional flag indicating whether GPS location was granted at check-in."
+        },
+        "latitude": {
+          "type": "number",
+          "description": "Optional check-in GPS latitude (-90 to 90), or null when unavailable."
+        },
+        "longitude": {
+          "type": "number",
+          "description": "Optional check-in GPS longitude (-180 to 180), or null when unavailable."
+        },
+        "locationAccuracy": {
+          "type": "number",
+          "description": "Optional GPS accuracy radius in meters (0 to 100000), or null."
+        },
+        "locationDeniedReason": {
+          "type": "string",
+          "description": "Required reason explanation when locationGranted is false.",
+          "maxLength": 300
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when record was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when record was last updated."
+        }
+      },
+      "required": [
+        "ownerId",
+        "employeeId",
+        "date",
+        "checkInMs",
+        "checkOutMs",
+        "status",
+        "location",
+        "breakStartMs",
+        "totalBreakMs",
+        "breakCount",
+        "note",
+        "isLate",
+        "lateMinutes",
+        "isManual",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": {
+        "$ref": "#/entities/UserProfile"
+      },
+      "description": "Private user profile and work schedule settings (owner-only access)."
+    },
+    "/attendance/{recordId}": {
+      "schema": {
+        "$ref": "#/entities/AttendanceRecord"
+      },
+      "description": "User-scoped personal attendance check-in/check-out records."
+    },
+    "/employees/{employeeId}": {
+      "schema": {
+        "$ref": "#/entities/Employee"
+      },
+      "description": "Manager-owned list of employees for team attendance tracking (PII isolated to owner)."
+    },
+    "/employeeLogs/{logId}": {
+      "schema": {
+        "$ref": "#/entities/EmployeeLog"
+      },
+      "description": "Manager-owned check-in and check-out logs referencing employees."
+    }
+  }
+}
