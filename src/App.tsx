@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
+  getRedirectResult,
   onAuthStateChanged,
   signInWithPopup,
+  signInWithRedirect,
   signOut,
   type User,
 } from 'firebase/auth';
@@ -121,6 +123,21 @@ function getInitialTheme(): ThemeMode {
   return 'light';
 }
 
+function getInitialTab(): AppTab {
+  if (typeof window === 'undefined') return 'today';
+  const param = new URLSearchParams(window.location.search).get('tab');
+  if (
+    param === 'today' ||
+    param === 'history' ||
+    param === 'stats' ||
+    param === 'employees' ||
+    param === 'settings'
+  ) {
+    return param;
+  }
+  return 'today';
+}
+
 function DavomatShell() {
   const [theme, setTheme] = useState<ThemeMode>(getInitialTheme);
   const [authReady, setAuthReady] = useState(false);
@@ -132,7 +149,7 @@ function DavomatShell() {
   const [dataLoading, setDataLoading] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<AppTab>('today');
+  const [activeTab, setActiveTab] = useState<AppTab>(getInitialTab);
   const [nowMs, setNowMs] = useState(() => Date.now());
 
   // Personal record modal
@@ -187,8 +204,16 @@ function DavomatShell() {
     return () => window.clearInterval(id);
   }, []);
 
-  // Auth Readiness Gate
+  // Auth Readiness Gate (+ handle redirect result for mobile standalone / TWA)
   useEffect(() => {
+    void getRedirectResult(auth).catch((err) => {
+      const code = (err as { code?: string })?.code ?? '';
+      if (code && code !== 'auth/popup-closed-by-user') {
+        console.error(err);
+        setAuthError('Google bilan kirish amalga oshmadi. Qaytadan urinib ko‘ring.');
+      }
+    });
+
     const unsubscribe = onAuthStateChanged(auth, async (nextUser) => {
       setUser(nextUser);
       setAuthError(null);
@@ -270,8 +295,22 @@ function DavomatShell() {
     try {
       await signInWithPopup(auth, googleProvider);
     } catch (err) {
+      const code = (err as { code?: string })?.code ?? '';
       const msg = err instanceof Error ? err.message : '';
-      if (msg.includes('popup-closed-by-user')) return;
+      if (code === 'auth/popup-closed-by-user' || msg.includes('popup-closed-by-user')) {
+        return;
+      }
+      if (
+        code === 'auth/popup-blocked' ||
+        code === 'auth/operation-not-supported-in-this-environment'
+      ) {
+        try {
+          await signInWithRedirect(auth, googleProvider);
+          return;
+        } catch (redirectErr) {
+          console.error(redirectErr);
+        }
+      }
       setAuthError('Google bilan kirish amalga oshmadi. Qaytadan urinib ko‘ring.');
     }
   };

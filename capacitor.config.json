@@ -1,0 +1,17 @@
+{
+  "appId": "uz.davomat.app",
+  "appName": "Davomat",
+  "webDir": "dist",
+  "bundledWebRuntime": false,
+  "server": {
+    "androidScheme": "https"
+  },
+  "android": {
+    "allowMixedContent": false,
+    "backgroundColor": "#0b1220"
+  },
+  "ios": {
+    "backgroundColor": "#0b1220",
+    "contentInset": "automatic"
+  }
+}
